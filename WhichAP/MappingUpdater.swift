@@ -122,6 +122,13 @@ final class MappingUpdater {
                 return
             }
 
+            // Same ceiling the parser enforces. Checked here too so an
+            // oversized response is never written into UserDefaults.
+            guard data.count < 10_000_000 else {
+                self.logger.error("Fetch rejected: response is too large (\(data.count) bytes).")
+                return
+            }
+
             DispatchQueue.main.async {
                 BSSIDMapping.shared.loadFromData(data)
                 UserDefaults.standard.set(data, forKey: DefaultsKey.cachedMappingData)

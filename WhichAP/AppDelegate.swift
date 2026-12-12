@@ -14,7 +14,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             "truncateAtColon": true,
             "launchAtLogin": true,
             "checkInternet": true,
+            UpdateChecker.PrefKey.enabled: true,
         ])
+
+        // Install the notification-center delegate before anything can be
+        // delivered, so a click on an "update available" notification that
+        // relaunches the app is still routed to the download page.
+        _ = RoamNotifier.shared
 
         // Load file-based mapping if configured
         let source = UserDefaults.standard.string(forKey: "mappingSource") ?? "bundled"
@@ -47,6 +53,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         statusBarController = StatusBarController()
         MappingUpdater.shared.startPeriodicFetch()
+        UpdateChecker.shared.start()
     }
 
     private func resolveBookmarkedMappingFile() -> URL? {

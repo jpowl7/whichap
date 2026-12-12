@@ -26,7 +26,7 @@ OAUTH_HOST=$(echo "$CREDS"  | python3 -c "import sys,json;print(json.load(sys.st
 API_HOST=$(echo "$CREDS"    | python3 -c "import sys,json;print(json.load(sys.stdin)['api_host'])")
 
 echo "→ Authenticating against $OAUTH_HOST..."
-TOKEN=$(curl -sk -m 10 -X POST "https://${OAUTH_HOST}/oauth2/token/${TENANT_ID}" \
+TOKEN=$(curl -s -m 10 -X POST "https://${OAUTH_HOST}/oauth2/token/${TENANT_ID}" \
   -H "Content-Type: application/x-www-form-urlencoded" \
   --data-urlencode "client_id=$CLIENT_ID" \
   --data-urlencode "client_secret=$SECRET" \
@@ -38,12 +38,15 @@ if [ -z "$TOKEN" ]; then
   exit 1
 fi
 
+RAW=$(mktemp -t ruckus_aps_raw)
+trap 'rm -f "$RAW"' EXIT
+
 echo "→ Fetching APs with operational data..."
-curl -sk -m 30 -X POST "https://${API_HOST}/aps/query" \
+curl -s -m 30 -X POST "https://${API_HOST}/aps/query" \
   -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"pageSize": 200}' \
-  -o /tmp/ruckus_aps_raw.json
+  -o "$RAW"
 
 mkdir -p data
 TS=$(date +%Y%m%d-%H%M%S)
@@ -60,7 +63,7 @@ MAP_OUT="whichap-mapping.json"
 
 python3 <<PYEOF
 import json
-d = json.load(open('/tmp/ruckus_aps_raw.json'))
+d = json.load(open("$RAW"))
 aps = d.get('data', [])
 
 rows = []
@@ -123,5 +126,4 @@ print(f"   - $CSV_OUT (detailed CSV for review)")
 print(f"   - $WFE_OUT (BSSID,Name — import into Wi-Fi Explorer)")
 PYEOF
 
-rm -f /tmp/ruckus_aps_raw.json
 echo "✓ Done."

@@ -19,7 +19,7 @@ TENANT_ID=$(echo "$CREDS"   | python3 -c "import sys,json;print(json.load(sys.st
 OAUTH_HOST=$(echo "$CREDS"  | python3 -c "import sys,json;print(json.load(sys.stdin)['oauth_host'])")
 API_HOST=$(echo "$CREDS"    | python3 -c "import sys,json;print(json.load(sys.stdin)['api_host'])")
 
-TOKEN=$(curl -sk -m 10 -X POST "https://${OAUTH_HOST}/oauth2/token/${TENANT_ID}" \
+TOKEN=$(curl -s -m 10 -X POST "https://${OAUTH_HOST}/oauth2/token/${TENANT_ID}" \
   -H "Content-Type: application/x-www-form-urlencoded" \
   --data-urlencode "client_id=$CLIENT_ID" \
   --data-urlencode "client_secret=$SECRET" \
@@ -33,7 +33,7 @@ fi
 
 # If stdout is a terminal, print a table. Otherwise dump raw JSON.
 if [ -t 1 ]; then
-  curl -sk -m 30 "https://${API_HOST}/venues/aps" \
+  curl -s -m 30 "https://${API_HOST}/venues/aps" \
     -H "Authorization: Bearer $TOKEN" -H "Accept: application/json" \
     | python3 -c "
 import json, sys
@@ -46,6 +46,6 @@ for ap in sorted(aps, key=lambda a: (a.get('name','') or '').lower()):
     print(f'{(ap.get(\"name\") or \"?\")[:45]:<45}  {ap.get(\"mac\",\"?\"):<18}  {ap.get(\"serialNumber\",\"?\"):<14}  {ap.get(\"state\",\"?\"):<12}  {ap.get(\"model\",\"?\"):<8}')
 "
 else
-  curl -sk -m 30 "https://${API_HOST}/venues/aps" \
+  curl -s -m 30 "https://${API_HOST}/venues/aps" \
     -H "Authorization: Bearer $TOKEN" -H "Accept: application/json"
 fi

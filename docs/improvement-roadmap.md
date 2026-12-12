@@ -10,7 +10,7 @@ Origin: drafted 2026-04-28 after a deploy failure where a malformed `.pkg` got p
 
 - [ ] **Build script + CLAUDE.md** (<1 hour, lowest cost) — see "Build & release automation" below. Directly prevents the 1.9.0 pkg-layout class of failure.
 - [ ] **Crash reporting via Sentry** (~30 min) — see "Observability" below. Catches problems on coworkers' Macs that you'd otherwise never hear about.
-- [ ] **Sparkle auto-updates** (~3 hours) — see "Distribution & updates" below. Replaces the manual "ask users to download a new DMG" workflow for the public release.
+- [ ] **Sparkle auto-updates** (~3 hours) — see "Distribution & updates" below. Replaces the manual "ask users to download a new DMG" workflow for the public release. *2026-12-12: deferred in favor of a built-in notify-only check (1.11.0) — see section 3.*
 
 Each is independent. Tackle in any order; suggest top to bottom by cost.
 
@@ -40,6 +40,9 @@ Each is independent. Tackle in any order; suggest top to bottom by cost.
 - Build matrix testing across many macOS versions (only macOS 13+ supported)
 
 ## 3. Distribution & updates
+
+**Done:**
+- [x] **Notify-only update check (1.11.0, 2026-12-12).** `UpdateChecker.swift` asks the GitHub Releases API once a day and shows "Update Available" in the dropdown plus one macOS notification per version. No dependencies, nothing auto-installs. Chosen over Sparkle because WhichAP is sandboxed (Sparkle needs its Installer Launcher XPC service there), Sparkle's docs warn against custom re-signing scripts like our Granger re-sign step, and it would add a signing key and an appcast to every release. Managed Macs turn it off with the `disableUpdateCheck` preference (the Jamf post-install script).
 
 **Worth it:**
 - [ ] **Sparkle framework for auto-updates** (https://sparkle-project.org). The thing that makes `Cmd+R "Check for Updates"` work in apps like Slack, Bear, Things. Host an `appcast.xml` somewhere (GitHub Pages works fine, free), Sparkle reads it, downloads + installs new versions. Replaces the "ask users to download a new DMG" workflow for the public release. Granger still uses Jamf because that's how managed Macs work, but for public GitHub release Sparkle is a huge UX upgrade.
@@ -112,3 +115,4 @@ This is the biggest current gap. Today if WhichAP crashes on a coworker's Mac, n
 ## Changelog
 
 - 2026-04-28: Created post-1.9.0 ship-night failure. Top 3 = Build script + CLAUDE.md / Sentry / Sparkle.
+- 2026-12-12: Added notify-only update check (1.11.0) as the answer to "public users don't know about updates"; Sparkle stays listed but only matters if hands-free installs are wanted later.

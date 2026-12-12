@@ -150,7 +150,7 @@ final class BSSIDMapping {
     }
 
     /// Converts a raw BSSID string to uppercase, zero-padded octets.
-    /// e.g. "a:bb:cc:dd:ee:1" -> "AA:BB:CC:DD:EE:01"
+    /// e.g. "a:bb:cc:dd:ee:1" -> "0A:BB:CC:DD:EE:01"
     private func normalizeBSSID(_ bssid: String) -> String {
         return bssid
             .split(separator: ":")

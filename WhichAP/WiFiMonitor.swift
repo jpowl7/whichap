@@ -548,7 +548,7 @@ final class WiFiMonitor: NSObject, CLLocationManagerDelegate, CWEventDelegate, R
     // MARK: BSSID normalization
 
     /// Converts a raw BSSID string to uppercase, zero-padded octets.
-    /// e.g. "a:bb:cc:dd:ee:1" → "AA:BB:CC:DD:EE:01"
+    /// e.g. "a:bb:cc:dd:ee:1" → "0A:BB:CC:DD:EE:01"
     private func normalizeBSSID(_ bssid: String) -> String {
         return bssid
             .split(separator: ":")
@@ -647,7 +647,9 @@ final class WiFiMonitor: NSObject, CLLocationManagerDelegate, CWEventDelegate, R
             let flags = Int32(current.pointee.ifa_flags)
             guard (flags & IFF_UP) != 0, (flags & IFF_RUNNING) != 0 else { continue }
 
-            let family = current.pointee.ifa_addr.pointee.sa_family
+            // ifa_addr is NULL for some interfaces; dereferencing it would crash.
+            guard let addr = current.pointee.ifa_addr else { continue }
+            let family = addr.pointee.sa_family
             guard family == UInt8(AF_INET) else { continue }  // IPv4 only
 
             guard let name = current.pointee.ifa_name,
@@ -655,8 +657,8 @@ final class WiFiMonitor: NSObject, CLLocationManagerDelegate, CWEventDelegate, R
 
             var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             let result = getnameinfo(
-                current.pointee.ifa_addr,
-                socklen_t(current.pointee.ifa_addr.pointee.sa_len),
+                addr,
+                socklen_t(addr.pointee.sa_len),
                 &hostname,
                 socklen_t(hostname.count),
                 nil, 0,
@@ -695,8 +697,15 @@ struct ConnectionAnalysis {
         guard index + 1 < events.count else { return .first }
         let event = events[index]
         let prior = events[index + 1]
-        // Same BSSID as the prior event = the AP didn't change, only its channel did.
-        if event.bssid == prior.bssid, event.bssid != nil { return .channelChange }
+        // Same BSSID as the prior event = the AP didn't change. Classify as a
+        // channel change ONLY when the channel actually differs; otherwise fall
+        // through (e.g. a reconnect to the same AP/channel after a brief
+        // disconnect would otherwise be mislabeled "changed channel: 37 → 37").
+        if event.bssid == prior.bssid, event.bssid != nil,
+           let nowCh = event.channel, let priorCh = prior.channel,
+           nowCh != priorCh {
+            return .channelChange
+        }
         if event.priorRSSI == nil { return .reconnect }
         if event.ssid != prior.ssid { return .newSSID }
         return .roam
@@ -777,6 +786,19 @@ final class RoamNotifier: NSObject, UNUserNotificationCenterDelegate {
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
         completionHandler([.banner, .sound, .list])
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        // Clicking the "update available" notification opens the download page.
+        if response.notification.request.identifier == UpdateChecker.notificationIdentifier,
+           response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            DispatchQueue.main.async { UpdateChecker.shared.openReleasesPage() }
+        }
+        completionHandler()
     }
 
     enum NotifyMode: String {
@@ -1195,6 +1217,9 @@ final class ReachabilityMonitor {
         // Sanity: icanhazip returns a bare IP (max 45 chars for IPv6). Anything
         // longer or containing HTML is a captive-portal redirect — discard.
         guard !trimmed.isEmpty, trimmed.count <= 45, !trimmed.contains("<") else { return }
+        // Only characters a v4/v6 address can contain — the value is shown in
+        // the menu and copied to the clipboard, so never pass through anything else.
+        guard trimmed.allSatisfy({ $0.isASCII && ($0.isHexDigit || $0 == "." || $0 == ":") }) else { return }
         // Ignore stale results that arrive after a verdict flip.
         guard current == .reachable else { return }
         externalIP = trimmed

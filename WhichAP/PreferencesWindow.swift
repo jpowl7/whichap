@@ -39,6 +39,8 @@ final class PreferencesWindowController: NSWindowController {
     private var launchCheckbox:   NSButton!
     private var signalStylePopUp: NSPopUpButton!
     private var internetCheckCheckbox: NSButton!
+    private var updateCheckCheckbox: NSButton!
+    private var updateCheckHint: NSTextField!
 
     // Notifications section
     private var notifyCheckbox:   NSButton!
@@ -113,10 +115,25 @@ final class PreferencesWindowController: NSWindowController {
                 .joined(separator: ":")
         }
         updateManualCount()
+        refreshUpdateCheckControls()
         sizeWindowToFit()
+        scrollToTop()
         window?.center()
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Resets the Preferences scroll view to the top each time the window opens.
+    /// The document view is not flipped, so AppKit otherwise restores the scroll
+    /// position at the bottom — hiding the first section ("Mapping Source") when
+    /// the content is taller than the window.
+    private func scrollToTop() {
+        guard let scrollView = window?.contentView as? NSScrollView,
+              let documentView = scrollView.documentView else { return }
+        documentView.layoutSubtreeIfNeeded()
+        // Non-flipped coordinates: the visual top of the content is at maxY.
+        let topRect = NSRect(x: 0, y: documentView.bounds.height - 1, width: 1, height: 1)
+        documentView.scrollToVisible(topRect)
     }
 
     // MARK: - Build UI
@@ -321,6 +338,16 @@ final class PreferencesWindowController: NSWindowController {
         launchCheckbox.font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
         stackView.addArrangedSubview(launchCheckbox)
 
+        // Automatic update check
+        updateCheckCheckbox = NSButton(checkboxWithTitle: "Automatically check for updates", target: self, action: #selector(updateCheckChanged(_:)))
+        updateCheckCheckbox.font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        stackView.addArrangedSubview(updateCheckCheckbox)
+
+        updateCheckHint = makeFieldLabel("")
+        updateCheckHint.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        updateCheckHint.textColor = .secondaryLabelColor
+        stackView.addArrangedSubview(updateCheckHint)
+
         // ── Separator ──────────────────────────────────────────────
 
         stackView.addArrangedSubview(makeSeparator(width: fieldWidth))
@@ -462,7 +489,24 @@ final class PreferencesWindowController: NSWindowController {
         applyNotifyControlsEnabled(notifyEnabled)
         refreshNotifyAuthStatus()
 
+        refreshUpdateCheckControls()
         updateManualCount()
+    }
+
+    /// Syncs the update-check checkbox with stored state. When an admin has
+    /// turned the feature off (managed fleets), the box is shown unchecked and
+    /// disabled with an explanation instead of silently doing nothing.
+    private func refreshUpdateCheckControls() {
+        let checker = UpdateChecker.shared
+        if checker.isDisabledByAdmin {
+            updateCheckCheckbox.state = .off
+            updateCheckCheckbox.isEnabled = false
+            updateCheckHint.stringValue = "Updates are managed by your organization"
+        } else {
+            updateCheckCheckbox.state = checker.isAutomaticCheckEnabled ? .on : .off
+            updateCheckCheckbox.isEnabled = true
+            updateCheckHint.stringValue = "Checks GitHub once a day; never auto-installs"
+        }
     }
 
     /// Reflects current macOS authorization in the inline status label so the
@@ -687,6 +731,11 @@ final class PreferencesWindowController: NSWindowController {
         UserDefaults.standard.set(sender.state == .on, forKey: PrefKey.checkInternet)
         NotificationCenter.default.post(name: Notification.Name("InternetCheckSettingChanged"), object: nil)
         NotificationCenter.default.post(name: Notification.Name("DisplaySettingsChanged"), object: nil)
+    }
+
+    @objc private func updateCheckChanged(_ sender: NSButton) {
+        UserDefaults.standard.set(sender.state == .on, forKey: UpdateChecker.PrefKey.enabled)
+        NotificationCenter.default.post(name: UpdateChecker.settingChanged, object: nil)
     }
 
     @objc private func signalStyleChanged(_ sender: NSPopUpButton) {

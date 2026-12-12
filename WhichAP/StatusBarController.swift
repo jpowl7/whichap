@@ -48,6 +48,11 @@ final class StatusBarController: NSObject, WiFiMonitorDelegate {
     private let copyItem = NSMenuItem()
     private let sep5 = NSMenuItem.separator()
 
+    // Update notice (top of menu, hidden unless a newer release exists)
+    private let updateAvailableItem = NSMenuItem()
+    private let updateAvailableSeparator = NSMenuItem.separator()
+    private let checkForUpdatesItem = NSMenuItem()
+
     private var currentLocationAccess: LocationAccess = .notDetermined
     private var introPanelShown = false
 
@@ -93,6 +98,13 @@ final class StatusBarController: NSObject, WiFiMonitorDelegate {
             name: Notification.Name("MappingSourceChanged"),
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(refreshUpdateItems),
+            name: UpdateChecker.availabilityChanged,
+            object: nil
+        )
+        refreshUpdateItems()
     }
 
     // MARK: - WiFiMonitorDelegate
@@ -170,6 +182,9 @@ final class StatusBarController: NSObject, WiFiMonitorDelegate {
     // MARK: - Menu Open/Close (live timer)
 
     @objc private func menuDidOpen() {
+        // Re-read update state on open so an admin setting written while the
+        // app is running (e.g. by a Jamf script) takes effect without relaunch.
+        refreshUpdateItems()
         menuUpdateTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             self?.updateConnectedTime()
             self?.updateUptime()
@@ -513,6 +528,14 @@ final class StatusBarController: NSObject, WiFiMonitorDelegate {
     private let copyHintItem = NSMenuItem()
 
     private func buildMenuStructure() {
+        updateAvailableItem.action = #selector(openUpdateDownloadPage)
+        updateAvailableItem.target = self
+        updateAvailableItem.image = NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: "Update available")
+        updateAvailableItem.isHidden = true
+        updateAvailableSeparator.isHidden = true
+        menu.addItem(updateAvailableItem)
+        menu.addItem(updateAvailableSeparator)
+
         menu.addItem(apNameItem)
 
         restartWifiItem.title = "Restart Wi-Fi"
@@ -636,6 +659,11 @@ final class StatusBarController: NSObject, WiFiMonitorDelegate {
         let aboutItem = NSMenuItem(title: "About WhichAP", action: #selector(showAbout), keyEquivalent: "")
         aboutItem.target = self
         menu.addItem(aboutItem)
+
+        checkForUpdatesItem.title = "Check for Updates\u{2026}"
+        checkForUpdatesItem.action = #selector(checkForUpdatesNow)
+        checkForUpdatesItem.target = self
+        menu.addItem(checkForUpdatesItem)
 
         let quitItem = NSMenuItem(title: "Quit WhichAP", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
@@ -1029,6 +1057,9 @@ final class StatusBarController: NSObject, WiFiMonitorDelegate {
 
         Clicking on the AP name provides a quick look at details of the connection, connection history, and ability to copy this info to include in a support ticket.
 
+        Source, downloads, bug reports, and feature requests:
+        github.com/jpowl7/whichap
+
         \u{00A9} 2026 Jason Powell. All rights reserved.
         venmo: @jasonpowell7 if you'd like to buy me a beverage ;-)
         """
@@ -1038,9 +1069,72 @@ final class StatusBarController: NSObject, WiFiMonitorDelegate {
         alert.informativeText = text
         alert.alertStyle = .informational
         alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "GitHub Page")
+        alert.addButton(withTitle: "Report a Bug or Idea")
 
         NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
+        switch alert.runModal() {
+        case .alertSecondButtonReturn:
+            NSWorkspace.shared.open(Self.gitHubPage)
+        case .alertThirdButtonReturn:
+            NSWorkspace.shared.open(Self.gitHubIssuesPage)
+        default:
+            break
+        }
+    }
+
+    private static let gitHubPage = URL(string: "https://github.com/jpowl7/whichap")!
+    private static let gitHubIssuesPage = URL(string: "https://github.com/jpowl7/whichap/issues")!
+
+    // MARK: - Updates
+
+    /// Shows/hides the "Update Available" notice and the manual check item
+    /// to match `UpdateChecker`'s current state. Cheap; safe to call often.
+    @objc private func refreshUpdateItems() {
+        let checker = UpdateChecker.shared
+        if let version = checker.availableVersion {
+            let title = "Update Available: WhichAP \(version)\u{2026}"
+            if updateAvailableItem.title != title { updateAvailableItem.title = title }
+            updateAvailableItem.toolTip = "You have \(checker.currentVersion). Click to open the download page."
+            if updateAvailableItem.isHidden { updateAvailableItem.isHidden = false }
+            if updateAvailableSeparator.isHidden { updateAvailableSeparator.isHidden = false }
+        } else {
+            if !updateAvailableItem.isHidden { updateAvailableItem.isHidden = true }
+            if !updateAvailableSeparator.isHidden { updateAvailableSeparator.isHidden = true }
+        }
+        let hideManualCheck = checker.isDisabledByAdmin
+        if checkForUpdatesItem.isHidden != hideManualCheck { checkForUpdatesItem.isHidden = hideManualCheck }
+    }
+
+    @objc private func openUpdateDownloadPage() {
+        UpdateChecker.shared.openReleasesPage()
+    }
+
+    @objc private func checkForUpdatesNow() {
+        UpdateChecker.shared.check(userInitiated: true) { result in
+            let alert = NSAlert()
+            alert.alertStyle = .informational
+            switch result {
+            case .updateAvailable(let version):
+                alert.messageText = "WhichAP \(version) is available"
+                alert.informativeText = "You have \(UpdateChecker.shared.currentVersion). Download the new version from GitHub, then drag it into your Applications folder to replace this one."
+                alert.addButton(withTitle: "Open Download Page")
+                alert.addButton(withTitle: "Later")
+            case .upToDate(let current):
+                alert.messageText = "You\u{2019}re up to date"
+                alert.informativeText = "WhichAP \(current) is the latest version."
+                alert.addButton(withTitle: "OK")
+            case .failed:
+                alert.messageText = "Couldn\u{2019}t check for updates"
+                alert.informativeText = "WhichAP couldn\u{2019}t reach GitHub. Check your internet connection and try again."
+                alert.addButton(withTitle: "OK")
+            }
+            NSApp.activate(ignoringOtherApps: true)
+            let response = alert.runModal()
+            if case .updateAvailable = result, response == .alertFirstButtonReturn {
+                UpdateChecker.shared.openReleasesPage()
+            }
+        }
     }
 
     @objc private func restartWifi() {

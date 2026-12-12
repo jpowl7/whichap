@@ -91,6 +91,8 @@ final class HelpWindowController: NSWindowController {
         • "Restart Wi-Fi" toggles your Wi-Fi off and back on
         • "Wi-Fi Settings" opens macOS Wi-Fi settings
         • "Mac Uptime" shows how long since your last restart
+        • "About WhichAP" shows the version and has buttons to open the GitHub page \
+        or report a bug / request a feature (needs a free GitHub account)
 
         Connection History
         ━━━━━━━━━━━━━━━━━━
@@ -134,6 +136,28 @@ final class HelpWindowController: NSWindowController {
         screen will show specific guidance — usually "Allow notifications" needs to \
         be on, or the alert style needs to be Banners or Alerts (not None) in \
         System Settings → Notifications → WhichAP.
+
+        Software Updates
+        ━━━━━━━━━━━━━━━━
+        On by default. Once a day WhichAP asks GitHub whether a newer version has been \
+        released. If one has, "Update Available" appears at the top of the dropdown — \
+        click it to open the download page, then drag the new WhichAP into your \
+        Applications folder to replace the old one. Nothing is downloaded or installed \
+        automatically.
+
+        • If you've already allowed WhichAP notifications, you also get one macOS \
+        notification per new version. WhichAP never asks for notification permission \
+        just for this.
+        • "Check for Updates…" in the dropdown checks right away.
+        • Turn it off in Preferences → "Automatically check for updates".
+
+        The check is one small request to api.github.com. It sends the WhichAP version \
+        number and nothing about you, your Mac, or your network.
+
+        For IT admins (Jamf / MDM): if you deploy WhichAP yourself, turn the check off \
+        with a managed preference, or by running this as the user:
+        defaults write com.grangerchurch.whichap disableUpdateCheck -bool true
+        The update menu items disappear and the Preferences checkbox is disabled.
 
         Location Services
         ━━━━━━━━━━━━━━━━━
@@ -195,9 +219,11 @@ final class HelpWindowController: NSWindowController {
             "Providing Your BSSID Mapping",
             "Display Options",
             "Signal Quality",
+            "Internet Reachability",
             "Using the Dropdown",
             "Connection History",
             "Notifications",
+            "Software Updates",
             "Location Services",
             "Troubleshooting",
         ]

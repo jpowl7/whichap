@@ -19,6 +19,7 @@ Instead of a raw BSSID (MAC address), WhichAP displays a friendly AP name like `
 - **Channel-change detection** — records a separate event when an AP changes channel without a BSSID change
 - **Roam notifications (opt-in)** — optional macOS notifications when you roam, reconnect, or an AP changes channel. Choose All events or Problems only. Off by default.
 - **Internet reachability** — turns the menu bar red when you're associated to an AP but the internet isn't actually working (captive portal, broken upstream). Probes `captive.apple.com` on connect, roam, wake, and once every 60 seconds as a safety net. The dropdown shows reachable / captive portal / not reachable plus your public (egress) IP via `icanhazip.com`. On by default; toggle in Preferences.
+- **Update notifications** — checks GitHub once a day for a newer release and shows "Update Available" at the top of the dropdown, plus one macOS notification per new version if you've already allowed WhichAP notifications. Notify-only: nothing is downloaded or installed for you. "Check for Updates…" checks on demand. On by default; toggle in Preferences. IT admins who deploy WhichAP themselves can turn it off with `defaults write com.grangerchurch.whichap disableUpdateCheck -bool true` (or a managed preference with the same key).
 - **Click to copy** — click any item in the dropdown to copy its value. "Copy All" formats everything for a support ticket.
 - **Restart Wi-Fi** — one-click Wi-Fi toggle from the dropdown, auto-recovers
 - **Wi-Fi Settings** — quick link to macOS Wi-Fi settings

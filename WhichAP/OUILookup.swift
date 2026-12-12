@@ -58,11 +58,17 @@ final class OUILookup {
             .replacingOccurrences(of: "-", with: "")
             .uppercased()
         guard cleaned.count >= 6 else { return nil }
-        return String(cleaned.prefix(6))
+        let oui = String(cleaned.prefix(6))
+        // Goes into a URL path — insist on hex so nothing else can be injected.
+        guard oui.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return nil }
+        return oui
     }
 
     private static func cleanName(_ name: String) -> String {
-        var result = name.trimmingCharacters(in: .whitespaces)
+        // Untrusted text from a third-party API that ends up in the menu and
+        // on the clipboard: drop control characters/newlines and cap the length.
+        let printable = String(name.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) && !CharacterSet.newlines.contains($0) })
+        var result = String(printable.prefix(80)).trimmingCharacters(in: .whitespaces)
         let suffixes = [", Inc.", ", Inc", " Inc.", " Inc",
                         ", LLC", " LLC", ", Ltd.", ", Ltd",
                         " Ltd.", " Ltd", " Corporation", " Corp.",
